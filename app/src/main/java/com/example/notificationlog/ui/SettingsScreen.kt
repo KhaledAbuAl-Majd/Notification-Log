@@ -220,6 +220,7 @@ fun SettingsScreen(
                         onValueChange = { retentionText = it },
                         placeholder = { Text("عدد الأيام (0 = بدون حذف)", fontSize = 13.sp) },
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f)
                     )
@@ -271,6 +272,7 @@ fun SettingsScreen(
                         onValueChange = { manualDaysText = it },
                         placeholder = { Text("مثلًا 30", fontSize = 13.sp) },
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f)
                     )
@@ -362,16 +364,29 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                 )
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = filterModes.firstOrNull { it.first == filterMode }?.second ?: filterModes[0].second,
-                        onValueChange = {},
-                        readOnly = true,
-                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) },
+                    Card(
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.5.dp, Accent),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { filterMenuExpanded = true },
-                        enabled = false
-                    )
+                            .clickable { filterMenuExpanded = true }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = filterModes.firstOrNull { it.first == filterMode }?.second ?: filterModes[0].second,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = Accent)
+                        }
+                    }
                     DropdownMenu(
                         expanded = filterMenuExpanded,
                         onDismissRequest = { filterMenuExpanded = false }

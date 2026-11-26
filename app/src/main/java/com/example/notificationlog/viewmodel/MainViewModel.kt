@@ -44,7 +44,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var search by mutableStateOf("")
         private set
 
-    var mode by mutableStateOf(GroupMode.APP)
+    var mode by mutableStateOf(GroupMode.BOTH)
         private set
 
     var hasAccess by mutableStateOf(true)

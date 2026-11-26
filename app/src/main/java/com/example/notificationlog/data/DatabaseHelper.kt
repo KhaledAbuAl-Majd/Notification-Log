@@ -61,7 +61,7 @@ class DatabaseHelper private constructor(private val appContext: Context) :
     fun incrementRepeat(id: Int, postTime: Long) {
         writableDatabase.execSQL(
             "UPDATE Notifications SET RepeatCount = RepeatCount + 1, PostTime = ? WHERE Id = ?",
-            arrayOf(postTime, id)
+            arrayOf<Any>(postTime, id)
         )
     }
 
