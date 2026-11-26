@@ -19,7 +19,7 @@ fun NotificationLogApp(mainViewModel: MainViewModel = viewModel()) {
             MainScreen(
                 viewModel = mainViewModel,
                 onOpenDetail = { id -> navController.navigate("detail/$id") },
-                onOpenSettings = { }
+                onOpenSettings = { navController.navigate("settings") }
             )
         }
 
@@ -45,6 +45,13 @@ fun NotificationLogApp(mainViewModel: MainViewModel = viewModel()) {
             ImageScreen(
                 fileName = file,
                 onClose = { navController.popBackStack() }
+            )
+        }
+
+        composable("settings") {
+            SettingsScreen(
+                onBack = { navController.popBackStack() },
+                onDataChanged = { mainViewModel.load() }
             )
         }
     }
