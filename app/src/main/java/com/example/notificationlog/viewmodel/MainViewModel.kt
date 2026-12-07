@@ -16,6 +16,7 @@ import com.example.notificationlog.model.GroupMode
 import com.example.notificationlog.model.ItemRow
 import com.example.notificationlog.model.ListRow
 import com.example.notificationlog.model.NotificationItem
+import com.example.notificationlog.model.ThemeMode
 import com.example.notificationlog.service.ListenerAccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -47,6 +48,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var mode by mutableStateOf(GroupMode.BOTH)
         private set
 
+    var themeMode by mutableStateOf(settings.themeMode)
+        private set
+
+    var displayFilterMode by mutableStateOf(settings.displayFilterMode)
+        private set
+
     var hasAccess by mutableStateOf(true)
         private set
 
@@ -71,11 +78,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val isSearching: Boolean
         get() = search.isNotBlank()
 
+    val isDisplayFiltered: Boolean
+        get() = displayFilterMode != "off"
+
+    val displayFilterLabel: String
+        get() = when (displayFilterMode) {
+            "black" -> "عرض: قائمة سوداء"
+            "white" -> "عرض: قائمة بيضاء"
+            else -> "عرض: الكل"
+        }
+
     val summary: String
         get() = if (hasMore) "الإشعارات: $total   |   المعروض: ${rawItems.size}" else "الإشعارات: $total"
 
     val deleteAllText: String
-        get() = if (isSearching) "حذف نتائج البحث" else "حذف الكل"
+        get() = when {
+            isSearching -> "حذف نتائج البحث"
+            isDisplayFiltered -> "حذف المعروض"
+            else -> "حذف الكل"
+        }
 
     val selectedText: String
         get() = "حذف المحدد (${selectedIds.size})"
@@ -125,6 +146,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         rebuild()
     }
 
+    fun updateThemeMode(newMode: ThemeMode) {
+        if (themeMode == newMode) return
+        themeMode = newMode
+        settings.themeMode = newMode
+    }
+
+    fun cycleThemeMode() {
+        updateThemeMode(themeMode.next())
+    }
+
+    fun cycleDisplayFilterMode() {
+        val next = when (displayFilterMode) {
+            "off" -> "black"
+            "black" -> "white"
+            else -> "off"
+        }
+        displayFilterMode = next
+        settings.displayFilterMode = next
+        limit = pageSize
+        load()
+    }
+
     fun startSelection(itemId: Int) {
         selectionMode = true
         selectedIds = selectedIds + itemId
@@ -166,8 +209,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteAll() {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
-                if (isSearching) {
-                    val matches = db.get(search, null)
+                if (isSearching || settings.displayFilterMode != "off") {
+                    val matches = db.get(search, null).filter { settings.isDisplayAllowed(it.packageName) }
                     db.deleteIds(matches.map { it.id })
                 } else {
                     db.deleteAll()
@@ -180,7 +223,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun export(format: String, onReady: (File, String) -> Unit) {
         viewModelScope.launch {
             val file = withContext(Dispatchers.IO) {
-                val items = db.get(search, null)
+                val items = db.get(search, null).filter { settings.isDisplayAllowed(it.packageName) }
                 if (items.isEmpty()) return@withContext null
                 ExportBackupHelper.export(getApplication(), items, format)
             } ?: return@launch
@@ -247,10 +290,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun loadSuspend() {
         val query = search
+        displayFilterMode = settings.displayFilterMode
         val result = withContext(Dispatchers.IO) {
-            val list = db.get(query, limit)
-            val count = db.count(query)
-            list to count
+            if (settings.displayFilterMode == "off") {
+                val list = db.get(query, limit)
+                val count = db.count(query)
+                list to count
+            } else {
+                val filtered = db.get(query, null).filter { settings.isDisplayAllowed(it.packageName) }
+                filtered.take(limit) to filtered.size
+            }
         }
         rawItems = result.first
         total = result.second

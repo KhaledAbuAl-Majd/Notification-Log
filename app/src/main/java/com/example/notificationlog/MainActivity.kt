@@ -9,6 +9,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import com.example.notificationlog.model.ThemeMode
 import com.example.notificationlog.service.NotifListenerService
 import com.example.notificationlog.ui.NotificationLogApp
 import com.example.notificationlog.ui.NotificationLogTheme
@@ -26,7 +28,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            NotificationLogTheme {
+            val darkTheme = when (mainViewModel.themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            NotificationLogTheme(darkTheme = darkTheme) {
                 NotificationLogApp(mainViewModel = mainViewModel)
             }
         }

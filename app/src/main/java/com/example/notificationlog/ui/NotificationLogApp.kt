@@ -50,6 +50,8 @@ fun NotificationLogApp(mainViewModel: MainViewModel = viewModel()) {
 
         composable("settings") {
             SettingsScreen(
+                themeMode = mainViewModel.themeMode,
+                onThemeModeChange = { mainViewModel.updateThemeMode(it) },
                 onBack = { navController.popBackStack() },
                 onDataChanged = { mainViewModel.load() }
             )

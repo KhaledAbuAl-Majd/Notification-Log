@@ -5,7 +5,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,6 +69,7 @@ import com.example.notificationlog.model.AppRow
 import com.example.notificationlog.model.DayRow
 import com.example.notificationlog.model.ItemRow
 import com.example.notificationlog.model.NotificationItem
+import com.example.notificationlog.model.ThemeMode
 import com.example.notificationlog.service.ListenerAccess
 import com.example.notificationlog.viewmodel.MainViewModel
 import kotlinx.coroutines.launch
@@ -82,7 +82,7 @@ fun MainScreen(
     onOpenSettings: () -> Unit
 ) {
     val context = LocalContext.current
-    val dark = isSystemInDarkTheme()
+    val dark = LocalAppDarkTheme.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -90,6 +90,12 @@ fun MainScreen(
     var deleteDialogTitle by remember { mutableStateOf<String?>(null) }
     var deleteDialogMessage by remember { mutableStateOf("") }
     var deleteAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    val themeButtonText = when (viewModel.themeMode) {
+        ThemeMode.LIGHT -> "☀️ فاتح"
+        ThemeMode.DARK -> "🌙 داكن"
+        ThemeMode.SYSTEM -> "📱 الهاتف"
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -101,7 +107,16 @@ fun MainScreen(
                     containerColor = MaterialTheme.colorScheme.surface
                 ),
                 actions = {
-                    TextButton(onClick = onOpenSettings) {
+                    TextButton(
+                        onClick = { viewModel.cycleThemeMode() },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(themeButtonText, color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    TextButton(
+                        onClick = onOpenSettings,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
                         Icon(Icons.Default.Settings, contentDescription = "الإعدادات", tint = Accent)
                         Spacer(Modifier.width(4.dp))
                         Text("الإعدادات", color = Accent, fontWeight = FontWeight.SemiBold)
@@ -159,11 +174,7 @@ fun MainScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = viewModel.summary,
                     fontSize = 12.sp,
@@ -171,13 +182,35 @@ fun MainScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Button(
-                    onClick = { viewModel.cycleMode() },
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(viewModel.mode.label, fontSize = 13.sp)
+                    OutlinedButton(
+                        onClick = { viewModel.cycleDisplayFilterMode() },
+                        modifier = Modifier.weight(1f).height(38.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        border = BorderStroke(
+                            width = if (viewModel.isDisplayFiltered) 1.5.dp else 1.dp,
+                            color = if (viewModel.isDisplayFiltered) Accent else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.3f)
+                        ),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = if (viewModel.isDisplayFiltered) Accent else MaterialTheme.colorScheme.onBackground
+                        )
+                    ) {
+                        Text(viewModel.displayFilterLabel, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Button(
+                        onClick = { viewModel.cycleMode() },
+                        modifier = Modifier.weight(1f).height(38.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Accent)
+                    ) {
+                        Text(viewModel.mode.label, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
 
@@ -196,11 +229,14 @@ fun MainScreen(
                     }
                     OutlinedButton(
                         onClick = {
-                            deleteDialogTitle = if (viewModel.isSearching) "حذف نتائج البحث" else "حذف الكل"
-                            deleteDialogMessage = if (viewModel.isSearching) {
-                                "سيتم حذف ${viewModel.total} إشعارًا مطابقًا للبحث فقط، وستبقى باقي الإشعارات. هل أنت متأكد؟"
-                            } else {
-                                "سيتم حذف جميع الإشعارات والصور المسجلة. هل أنت متأكد؟"
+                            deleteDialogTitle = viewModel.deleteAllText
+                            deleteDialogMessage = when {
+                                viewModel.isSearching ->
+                                    "سيتم حذف ${viewModel.total} إشعارًا مطابقًا للبحث فقط، وستبقى باقي الإشعارات. هل أنت متأكد؟"
+                                viewModel.isDisplayFiltered ->
+                                    "سيتم حذف ${viewModel.total} إشعارًا ظاهرًا حسب فلتر العرض فقط، وستبقى الإشعارات المخفية محفوظة. هل أنت متأكد؟"
+                                else ->
+                                    "سيتم حذف جميع الإشعارات والصور المسجلة. هل أنت متأكد؟"
                             }
                             deleteAction = { viewModel.deleteAll() }
                         },
@@ -248,10 +284,15 @@ fun MainScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("🔔", fontSize = 44.sp)
                         Spacer(Modifier.height(6.dp))
-                        Text("لا توجد إشعارات مسجلة بعد", fontWeight = FontWeight.Bold)
+                        Text(
+                            if (viewModel.isDisplayFiltered) "لا توجد إشعارات مطابقة لفلتر العرض الحالي"
+                            else "لا توجد إشعارات مسجلة بعد",
+                            fontWeight = FontWeight.Bold
+                        )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "ستظهر هنا الإشعارات الجديدة تلقائيًا",
+                            if (viewModel.isDisplayFiltered) "يمكنك تعديل فلتر العرض من الزر أعلاه أو من الإعدادات"
+                            else "ستظهر هنا الإشعارات الجديدة تلقائيًا",
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
                         )
                     }

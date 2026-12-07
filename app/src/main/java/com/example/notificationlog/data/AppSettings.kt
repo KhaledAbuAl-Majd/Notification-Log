@@ -1,6 +1,7 @@
 package com.example.notificationlog.data
 
 import android.content.Context
+import com.example.notificationlog.model.ThemeMode
 
 class AppSettings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("notif_log_prefs", Context.MODE_PRIVATE)
@@ -29,6 +30,22 @@ class AppSettings(context: Context) {
             ?: emptySet()
         set(value) = prefs.edit().putString("filter_pkgs", value.joinToString("\n")).apply()
 
+    var displayFilterMode: String
+        get() = prefs.getString("display_filter_mode", "off") ?: "off"
+        set(value) = prefs.edit().putString("display_filter_mode", value).apply()
+
+    var displayFilterPackages: Set<String>
+        get() = prefs.getString("display_filter_pkgs", "")
+            ?.split('\n')
+            ?.filter { it.isNotBlank() }
+            ?.toSet()
+            ?: emptySet()
+        set(value) = prefs.edit().putString("display_filter_pkgs", value.joinToString("\n")).apply()
+
+    var themeMode: ThemeMode
+        get() = ThemeMode.fromKey(prefs.getString("theme_mode", ThemeMode.SYSTEM.key))
+        set(value) = prefs.edit().putString("theme_mode", value.key).apply()
+
     var lastConnected: String
         get() = prefs.getString("last_connected", "") ?: ""
         set(value) = prefs.edit().putString("last_connected", value).apply()
@@ -37,9 +54,13 @@ class AppSettings(context: Context) {
         get() = prefs.getString("last_disconnected", "") ?: ""
         set(value) = prefs.edit().putString("last_disconnected", value).apply()
 
-    fun isAllowed(pkg: String): Boolean = when (filterMode) {
-        "black" -> pkg !in filterPackages
-        "white" -> pkg in filterPackages
+    fun isAllowed(pkg: String): Boolean = matchesFilter(filterMode, filterPackages, pkg)
+
+    fun isDisplayAllowed(pkg: String): Boolean = matchesFilter(displayFilterMode, displayFilterPackages, pkg)
+
+    private fun matchesFilter(mode: String, packages: Set<String>, pkg: String): Boolean = when (mode) {
+        "black" -> pkg !in packages
+        "white" -> pkg in packages
         else -> true
     }
 }

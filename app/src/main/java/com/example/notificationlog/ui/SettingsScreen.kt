@@ -64,6 +64,7 @@ import com.example.notificationlog.data.AppSettings
 import com.example.notificationlog.data.DatabaseHelper
 import com.example.notificationlog.data.ExportBackupHelper
 import com.example.notificationlog.model.AppFilterRow
+import com.example.notificationlog.model.ThemeMode
 import com.example.notificationlog.service.ListenerAccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -76,6 +77,8 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit,
     onBack: () -> Unit,
     onDataChanged: () -> Unit
 ) {
@@ -92,14 +95,21 @@ fun SettingsScreen(
     var fromDateMillis by remember { mutableLongStateOf(dayStart(System.currentTimeMillis() - 7 * 86_400_000L)) }
     var toDateMillis by remember { mutableLongStateOf(dayStart(System.currentTimeMillis())) }
 
-    val filterModes = listOf(
-        "off" to "تسجيل كل التطبيقات",
-        "black" to "استثناء تطبيقات معيّنة (قائمة سوداء)",
-        "white" to "الاقتصار على تطبيقات معيّنة (قائمة بيضاء)"
+    val recordFilterModes = listOf(
+        "off" to "حفظ كل التطبيقات",
+        "black" to "استثناء تطبيقات من الحفظ (قائمة سوداء)",
+        "white" to "حفظ تطبيقات معيّنة فقط (قائمة بيضاء)"
     )
     var filterMode by remember { mutableStateOf(settings.filterMode) }
-    var filterMenuExpanded by remember { mutableStateOf(false) }
-    val apps = remember { mutableStateListOf<AppFilterRow>() }
+    val recordApps = remember { mutableStateListOf<AppFilterRow>() }
+
+    val displayFilterModes = listOf(
+        "off" to "عرض كل الإشعارات المحفوظة",
+        "black" to "إخفاء تطبيقات معيّنة (قائمة سوداء)",
+        "white" to "عرض تطبيقات معيّنة فقط (قائمة بيضاء)"
+    )
+    var displayFilterMode by remember { mutableStateOf(settings.displayFilterMode) }
+    val displayApps = remember { mutableStateListOf<AppFilterRow>() }
 
     var confirmTitle by remember { mutableStateOf<String?>(null) }
     var confirmMessage by remember { mutableStateOf("") }
@@ -107,15 +117,21 @@ fun SettingsScreen(
 
     fun loadApps() {
         scope.launch {
-            val loaded = withContext(Dispatchers.IO) {
-                val selected = settings.filterPackages
-                db.get(null, null)
+            val (loadedRecord, loadedDisplay) = withContext(Dispatchers.IO) {
+                val recSelected = settings.filterPackages
+                val dispSelected = settings.displayFilterPackages
+                val grouped = db.get(null, null)
                     .groupBy { it.packageName }
-                    .map { (pkg, list) -> AppFilterRow(pkg, list.first().appName, pkg in selected) }
-                    .sortedBy { it.name }
+                    .map { (pkg, list) -> pkg to list.first().appName }
+                    .sortedBy { it.second }
+                val rec = grouped.map { (pkg, name) -> AppFilterRow(pkg, name, pkg in recSelected) }
+                val disp = grouped.map { (pkg, name) -> AppFilterRow(pkg, name, pkg in dispSelected) }
+                rec to disp
             }
-            apps.clear()
-            apps.addAll(loaded)
+            recordApps.clear()
+            recordApps.addAll(loadedRecord)
+            displayApps.clear()
+            displayApps.addAll(loadedDisplay)
         }
     }
 
@@ -166,6 +182,41 @@ fun SettingsScreen(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            SettingsCard(title = "مظهر التطبيق") {
+                Text(
+                    "اختر المظهر المناسب: فاتح، داكن، أو اتباع وضع الهاتف تلقائيًا.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    ThemeMode.entries.forEach { option ->
+                        val selected = themeMode == option
+                        if (selected) {
+                            Button(
+                                onClick = { onThemeModeChange(option) },
+                                modifier = Modifier.weight(1f).height(40.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 4.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Accent)
+                            ) {
+                                Text(option.label, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { onThemeModeChange(option) },
+                                modifier = Modifier.weight(1f).height(40.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 4.dp),
+                                border = BorderStroke(1.dp, Accent),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent)
+                            ) {
+                                Text(option.label, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+
             SettingsCard(title = "حالة خدمة التسجيل") {
                 Text(
                     "إذن الإشعارات: $accessText\nاستثناء البطارية: $batteryText\nآخر اتصال للخدمة: $lastConnected",
@@ -357,87 +408,45 @@ fun SettingsScreen(
                 }
             }
 
-            SettingsCard(title = "التطبيقات المسجَّلة") {
-                Text(
-                    "اختر وضع الفلترة، ثم فعّل مفتاح كل تطبيق تريد استثناءه (أو تريد الاقتصار عليه).",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                )
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    Card(
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.5.dp, Accent),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { filterMenuExpanded = true }
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = filterModes.firstOrNull { it.first == filterMode }?.second ?: filterModes[0].second,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = Accent)
-                        }
-                    }
-                    DropdownMenu(
-                        expanded = filterMenuExpanded,
-                        onDismissRequest = { filterMenuExpanded = false }
-                    ) {
-                        filterModes.forEach { (key, label) ->
-                            DropdownMenuItem(
-                                text = { Text(label) },
-                                onClick = {
-                                    filterMode = key
-                                    settings.filterMode = key
-                                    filterMenuExpanded = false
-                                }
-                            )
-                        }
-                    }
+            AppFilterCard(
+                title = "فلترة الحفظ (التطبيقات المسجَّلة)",
+                description = "اختر وضع الفلترة للحفظ في الخلفية، ثم فعّل مفتاح كل تطبيق تريد استثناءه أو الاقتصار عليه.",
+                modes = recordFilterModes,
+                selectedMode = filterMode,
+                apps = recordApps,
+                onModeSelected = { key ->
+                    filterMode = key
+                    settings.filterMode = key
+                },
+                onToggleApp = { idx, checked ->
+                    val app = recordApps[idx]
+                    recordApps[idx] = app.copy(checked = checked)
+                    val updated = settings.filterPackages.toMutableSet()
+                    if (checked) updated.add(app.packageName) else updated.remove(app.packageName)
+                    settings.filterPackages = updated
                 }
+            )
 
-                if (apps.isEmpty()) {
-                    Text(
-                        "ستظهر التطبيقات هنا بعد تسجيل إشعارات منها.",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                    )
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        apps.forEachIndexed { idx, app ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    app.name,
-                                    fontSize = 14.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Switch(
-                                    checked = app.checked,
-                                    onCheckedChange = { checked ->
-                                        apps[idx] = app.copy(checked = checked)
-                                        val updated = settings.filterPackages.toMutableSet()
-                                        if (checked) updated.add(app.packageName) else updated.remove(app.packageName)
-                                        settings.filterPackages = updated
-                                    }
-                                )
-                            }
-                        }
-                    }
+            AppFilterCard(
+                title = "فلترة العرض (ما يظهر في القائمة)",
+                description = "تتحكم في الإشعارات الظاهرة في الشاشة الرئيسية فقط، بينما يستمر الحفظ في الخلفية حسب إعدادات الحفظ.",
+                modes = displayFilterModes,
+                selectedMode = displayFilterMode,
+                apps = displayApps,
+                onModeSelected = { key ->
+                    displayFilterMode = key
+                    settings.displayFilterMode = key
+                    onDataChanged()
+                },
+                onToggleApp = { idx, checked ->
+                    val app = displayApps[idx]
+                    displayApps[idx] = app.copy(checked = checked)
+                    val updated = settings.displayFilterPackages.toMutableSet()
+                    if (checked) updated.add(app.packageName) else updated.remove(app.packageName)
+                    settings.displayFilterPackages = updated
+                    onDataChanged()
                 }
-            }
+            )
 
             SettingsCard(title = "النسخ الاحتياطي ونقل البيانات") {
                 Text(
@@ -499,6 +508,95 @@ fun SettingsScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun AppFilterCard(
+    title: String,
+    description: String,
+    modes: List<Pair<String, String>>,
+    selectedMode: String,
+    apps: List<AppFilterRow>,
+    onModeSelected: (String) -> Unit,
+    onToggleApp: (Int, Boolean) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    SettingsCard(title = title) {
+        Text(
+            description,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+        )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Card(
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.5.dp, Accent),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = true }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = modes.firstOrNull { it.first == selectedMode }?.second ?: modes[0].second,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = Accent)
+                }
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false }
+            ) {
+                modes.forEach { (key, label) ->
+                    DropdownMenuItem(
+                        text = { Text(label) },
+                        onClick = {
+                            onModeSelected(key)
+                            expanded = false
+                        }
+                    )
+                }
+            }
+        }
+
+        if (apps.isEmpty()) {
+            Text(
+                "ستظهر التطبيقات هنا بعد تسجيل إشعارات منها.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                apps.forEachIndexed { idx, app ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            app.name,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = app.checked,
+                            onCheckedChange = { checked -> onToggleApp(idx, checked) }
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -13,6 +13,18 @@ enum class GroupMode(val label: String) {
     fun next(): GroupMode = entries[(ordinal + 1) % entries.size]
 }
 
+enum class ThemeMode(val key: String, val label: String, val shortLabel: String) {
+    SYSTEM("system", "وضع الهاتف", "الهاتف"),
+    LIGHT("light", "فاتح", "فاتح"),
+    DARK("dark", "داكن", "داكن");
+
+    fun next(): ThemeMode = entries[(ordinal + 1) % entries.size]
+
+    companion object {
+        fun fromKey(key: String?): ThemeMode = entries.firstOrNull { it.key == key } ?: SYSTEM
+    }
+}
+
 data class NotificationItem(
     val id: Int = 0,
     val uid: String = "",
