@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +39,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,6 +56,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -569,30 +575,92 @@ private fun AppFilterCard(
             }
         }
 
-        if (apps.isEmpty()) {
+        if (selectedMode == "off") {
+            Text(
+                "الوضع الحالي يشمل كل التطبيقات؛ اختر قائمة سوداء أو بيضاء لتحديد تطبيقات معيّنة.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+            )
+        } else if (apps.isEmpty()) {
             Text(
                 "ستظهر التطبيقات هنا بعد تسجيل إشعارات منها.",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
             )
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                apps.forEachIndexed { idx, app ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
+            val listScrollState = rememberScrollState()
+            val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+            Text(
+                "التطبيقات (${apps.size}) — المحدد: ${apps.count { it.checked }}",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+            )
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
+                color = MaterialTheme.colorScheme.background.copy(alpha = 0.5f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 220.dp)
+                        .drawWithContent {
+                            drawContent()
+                            val maxScroll = listScrollState.maxValue
+                            if (maxScroll > 0) {
+                                val barWidth = 4.dp.toPx()
+                                val vPad = 8.dp.toPx()
+                                val trackHeight = (size.height - vPad * 2f).coerceAtLeast(1f)
+                                val barX = 4.dp.toPx()
+                                drawRoundRect(
+                                    color = trackColor,
+                                    topLeft = Offset(barX, vPad),
+                                    size = Size(barWidth, trackHeight),
+                                    cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                                )
+                                val visibleRatio = size.height / (size.height + maxScroll)
+                                val thumbHeight = (trackHeight * visibleRatio).coerceIn(28.dp.toPx(), trackHeight)
+                                val scrollFraction = listScrollState.value.toFloat() / maxScroll.toFloat()
+                                val thumbY = vPad + (trackHeight - thumbHeight) * scrollFraction
+                                drawRoundRect(
+                                    color = Accent,
+                                    topLeft = Offset(barX, thumbY),
+                                    size = Size(barWidth, thumbHeight),
+                                    cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                                )
+                            }
+                        }
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(listScrollState)
+                            .padding(start = 12.dp, end = 16.dp, top = 6.dp, bottom = 6.dp)
                     ) {
-                        Text(
-                            app.name,
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Switch(
-                            checked = app.checked,
-                            onCheckedChange = { checked -> onToggleApp(idx, checked) }
-                        )
+                        apps.forEachIndexed { idx, app ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    app.name,
+                                    fontSize = 14.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Switch(
+                                    checked = app.checked,
+                                    onCheckedChange = { checked -> onToggleApp(idx, checked) }
+                                )
+                            }
+                            if (idx < apps.lastIndex) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                            }
+                        }
                     }
                 }
             }
