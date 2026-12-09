@@ -9,3 +9,9 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Local release signing & built release APKs (upload to GitHub Releases instead)
+*.jks
+*.keystore
+keystore.properties
+/release
